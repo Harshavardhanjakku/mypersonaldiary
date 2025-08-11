@@ -8,9 +8,10 @@ import { toast } from 'react-hot-toast';
 
 export default function Dashboard() {
   const router = useRouter();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
   const { entries, setEntries } = useEntriesStore();
-  
+
+  const [hasCheckedAuth, setHasCheckedAuth] = useState(false);
   const [stats, setStats] = useState({
     totalEntries: 0,
     entriesThisMonth: 0,
@@ -21,12 +22,19 @@ export default function Dashboard() {
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      router.push('/login');
-      return;
+    // Delay auth check for smoother state sync
+    const authTimeout = setTimeout(() => {
+      setHasCheckedAuth(true);
+    }, 300); // small wait for hydration to complete
+
+    return () => clearTimeout(authTimeout);
+  }, []);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchDashboardData();
     }
-    fetchDashboardData();
-  }, [isAuthenticated, router]);
+  }, [isAuthenticated]);
 
   const fetchDashboardData = async () => {
     try {
@@ -47,6 +55,8 @@ export default function Dashboard() {
         });
         setStats({ totalEntries, entriesThisMonth, entriesThisWeek, tagDistribution });
         setRecentEntries(entriesData.entries.slice(0, 5));
+      } else {
+        throw new Error('Failed to fetch entries');
       }
     } catch (error) {
       console.error('Dashboard data fetch error:', error);
@@ -58,12 +68,19 @@ export default function Dashboard() {
 
   const getEmotionTag = (tag) => EMOTION_TAGS[tag] || EMOTION_TAGS.happy;
 
-  if (isLoading) {
+  // 🚧 Loading spinner while checking auth
+  if (!hasCheckedAuth) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
       </div>
     );
+  }
+
+  // ❌ Not authenticated? Redirect
+  if (!isAuthenticated) {
+    router.push('/login');
+    return null;
   }
 
   return (
@@ -83,6 +100,8 @@ export default function Dashboard() {
               New Entry
             </Link>
           </div>
+
+          {/* Entries List */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
             {recentEntries.length > 0 ? recentEntries.map((entry) => {
               const emotionTag = getEmotionTag(entry.tag);
@@ -109,75 +128,40 @@ export default function Dashboard() {
               </div>
             )}
           </div>
-          {/* Stats Grid */}
+
+          {/* Stats */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            <div className="card p-6">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900 rounded-lg flex items-center justify-center">
-                    <svg className="w-5 h-5 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                  </div>
-                </div>
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Total Entries</p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{stats.totalEntries}</p>
-                </div>
-              </div>
-            </div>
-            <div className="card p-6">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-green-100 dark:bg-green-900 rounded-lg flex items-center justify-center">
-                    <svg className="w-5 h-5 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                    </svg>
-                  </div>
-                </div>
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">This Month</p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{stats.entriesThisMonth}</p>
-                </div>
-              </div>
-            </div>
-            <div className="card p-6">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-yellow-100 dark:bg-yellow-900 rounded-lg flex items-center justify-center">
-                    <svg className="w-5 h-5 text-yellow-600 dark:text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                  </div>
-                </div>
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">This Week</p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{stats.entriesThisWeek}</p>
-                </div>
-              </div>
-            </div>
-            <div className="card p-6">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-purple-100 dark:bg-purple-900 rounded-lg flex items-center justify-center">
-                    <svg className="w-5 h-5 text-purple-600 dark:text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
-                    </svg>
-                  </div>
-                </div>
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Most Used Tag</p>
-                  <p className="text-lg font-bold text-gray-900 dark:text-gray-100">
-                    {Object.keys(stats.tagDistribution).length > 0 
-                      ? getEmotionTag(Object.keys(stats.tagDistribution).reduce((a, b) => stats.tagDistribution[a] > stats.tagDistribution[b] ? a : b)).label
-                      : 'None'}
-                  </p>
-                </div>
-              </div>
-            </div>
+            <StatCard label="Total Entries" value={stats.totalEntries} icon="📔" />
+            <StatCard label="This Month" value={stats.entriesThisMonth} icon="📅" />
+            <StatCard label="This Week" value={stats.entriesThisWeek} icon="📆" />
+            <StatCard label="Most Used Tag" value={
+              Object.keys(stats.tagDistribution).length > 0
+                ? getEmotionTag(Object.keys(stats.tagDistribution).reduce((a, b) =>
+                  stats.tagDistribution[a] > stats.tagDistribution[b] ? a : b)).label
+                : 'None'
+            } icon="🏷️" />
           </div>
         </main>
       </div>
     </>
   );
-} 
+}
+
+// 📦 Reusable stat card
+function StatCard({ label, value, icon }) {
+  return (
+    <div className="card p-6">
+      <div className="flex items-center">
+        <div className="flex-shrink-0">
+          <div className="w-8 h-8 bg-gray-100 dark:bg-gray-700 rounded-lg flex items-center justify-center text-xl">
+            {icon}
+          </div>
+        </div>
+        <div className="ml-4">
+          <p className="text-sm font-medium text-gray-600 dark:text-gray-400">{label}</p>
+          <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{value}</p>
+        </div>
+      </div>
+    </div>
+  );
+}

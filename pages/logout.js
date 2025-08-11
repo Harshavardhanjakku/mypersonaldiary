@@ -1,30 +1,47 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
+import { useAuthStore } from '../lib/store';
 
 export default function Logout() {
   const router = useRouter();
+  const logout = useAuthStore(state => state.logout);
 
   useEffect(() => {
-    // Clear local storage and cookies
-    if (typeof window !== 'undefined') {
-      localStorage.clear();
-      sessionStorage.clear();
-      
-      // Clear cookies
-      document.cookie.split(";").forEach(function(c) { 
-        document.cookie = c.replace(/^ +/, "").replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/"); 
-      });
-    }
+    const performLogout = async () => {
+      try {
+        // 1. Call backend to clear session/cookies
+        await fetch('/api/auth/logout', { method: 'POST' });
 
-    // Redirect to Keycloak logout
-    const keycloakUrl = process.env.NEXT_PUBLIC_KEYCLOAK_URL || 'http://localhost:8080';
-    const realm = process.env.NEXT_PUBLIC_KEYCLOAK_REALM || 'diary-realm';
-    const clientId = process.env.NEXT_PUBLIC_KEYCLOAK_CLIENT_ID || 'diary-client';
-    const redirectUri = encodeURIComponent(`${window.location.origin}/login`);
-    
-    window.location.href = `${keycloakUrl}/realms/${realm}/protocol/openid-connect/logout?client_id=${clientId}&post_logout_redirect_uri=${redirectUri}`;
-  }, [router]);
+        // 2. Reset Zustand store
+        logout();
+
+        // 3. Clear browser storage
+        if (typeof window !== 'undefined') {
+          localStorage.clear();
+          sessionStorage.clear();
+          document.cookie.split(";").forEach(function (c) {
+            document.cookie = c
+              .replace(/^ +/, "")
+              .replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/");
+          });
+        }
+
+        // 4. Redirect to Keycloak logout
+        const keycloakUrl = process.env.NEXT_PUBLIC_KEYCLOAK_URL || 'http://localhost:8080';
+        const realm = process.env.NEXT_PUBLIC_KEYCLOAK_REALM || 'diary-realm';
+        const clientId = process.env.NEXT_PUBLIC_KEYCLOAK_CLIENT_ID || 'diary-client';
+        const redirectUri = encodeURIComponent(`${window.location.origin}/login`);
+        
+        window.location.href = `${keycloakUrl}/realms/${realm}/protocol/openid-connect/logout?client_id=${clientId}&post_logout_redirect_uri=${redirectUri}`;
+      } catch (error) {
+        console.error('Logout error:', error);
+        router.push('/login'); // fallback
+      }
+    };
+
+    performLogout();
+  }, [router, logout]);
 
   return (
     <>
@@ -39,4 +56,4 @@ export default function Logout() {
       </div>
     </>
   );
-} 
+}

@@ -3,40 +3,68 @@ import { useAuthStore } from '../lib/store';
 import { useRouter } from 'next/router';
 
 export default function AuthProvider({ children }) {
-  const { user, isAuthenticated, login, logout, setLoading } = useAuthStore();
+  const { user, isAuthenticated, setUser, setToken, logout } = useAuthStore();
   const router = useRouter();
-  const [isInitialized, setIsInitialized] = useState(false);
+
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
 
   useEffect(() => {
-    const initializeAuth = async () => {
-      try {
-        setLoading(true);
-        
-        // Check if user is authenticated via cookie
-        const response = await fetch('/api/auth/me', {
-          credentials: 'include',
-        });
+    checkAuthStatus();
+  }, []);
 
-        if (response.ok) {
-          const userData = await response.json();
-          login(userData.user, userData.token);
-        } else {
-          logout();
-        }
-      } catch (error) {
-        console.error('Auth initialization error:', error);
-        logout();
-      } finally {
-        setLoading(false);
-        setIsInitialized(true);
-      }
+  useEffect(() => {
+    const handleRouteChange = () => {
+      checkAuthStatus();
     };
 
-    initializeAuth();
-  }, [login, logout, setLoading]);
+    router.events.on('routeChangeComplete', handleRouteChange);
+    return () => {
+      router.events.off('routeChangeComplete', handleRouteChange);
+    };
+  }, [router]);
 
-  // Show loading while initializing
-  if (!isInitialized) {
+  const checkAuthStatus = async () => {
+    setIsCheckingAuth(true);
+    try {
+      const response = await fetch('/api/auth/simple-check', {
+        credentials: 'include',
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+
+        if (data.authenticated) {
+          setUser(data.user);
+          setToken('authenticated');
+
+          if (router.pathname === '/login') {
+            router.push('/dashboard');
+          }
+        } else {
+          logout();
+          if (!['/', '/login'].includes(router.pathname)) {
+            router.push('/login');
+          }
+        }
+      } else {
+        logout();
+        if (!['/', '/login'].includes(router.pathname)) {
+          router.push('/login');
+        }
+      }
+    } catch (error) {
+      console.error('Auth check failed:', error);
+      logout();
+      if (!['/', '/login'].includes(router.pathname)) {
+        router.push('/login');
+      }
+    } finally {
+      setIsCheckingAuth(false);
+    }
+  };
+
+  // 🌀 Show loading spinner while checking auth on initial mount
+  if (isCheckingAuth) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
@@ -45,4 +73,4 @@ export default function AuthProvider({ children }) {
   }
 
   return children;
-} 
+}

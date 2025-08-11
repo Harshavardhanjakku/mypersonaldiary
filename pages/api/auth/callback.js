@@ -1,5 +1,4 @@
-import { jwtUtils } from '../../../lib/keycloak';
-import { sessionUtils } from '../../../lib/session';
+import { simpleAuth } from '../../../lib/simpleAuth';
 import { getCollection } from '../../../lib/mongodb';
 
 export default async function handler(req, res) {
@@ -21,7 +20,7 @@ export default async function handler(req, res) {
       return res.redirect('/login?error=no_code');
     }
 
-    // Exchange code for token with Keycloak (public client)
+    // Exchange code for token with Keycloak (public client - no client secret)
     const tokenResponse = await fetch(`${process.env.KEYCLOAK_URL}/realms/${process.env.KEYCLOAK_REALM}/protocol/openid-connect/token`, {
       method: 'POST',
       headers: {
@@ -42,29 +41,31 @@ export default async function handler(req, res) {
     }
 
     const tokenData = await tokenResponse.json();
-    const { access_token, refresh_token } = tokenData;
+    const { access_token } = tokenData;
 
-    // Get user info from Keycloak
-    const userResponse = await fetch(`${process.env.KEYCLOAK_URL}/realms/${process.env.KEYCLOAK_REALM}/protocol/openid-connect/userinfo`, {
-      headers: {
-        Authorization: `Bearer ${access_token}`,
-      },
-    });
-
-    if (!userResponse.ok) {
-      console.error('Failed to get user info from Keycloak');
-      return res.redirect('/login?error=user_info_failed');
+    // Get user info from JWT token
+    let userInfo;
+    try {
+      const tokenPayload = JSON.parse(Buffer.from(access_token.split('.')[1], 'base64').toString());
+      userInfo = {
+        sub: tokenPayload.sub,
+        email: tokenPayload.email || 'user@example.com',
+        name: tokenPayload.name || tokenPayload.preferred_username || 'User',
+        preferred_username: tokenPayload.preferred_username || 'user',
+        email_verified: tokenPayload.email_verified || false,
+      };
+    } catch (error) {
+      console.error('Failed to parse token:', error);
+      return res.redirect('/login?error=token_parse_failed');
     }
-
-    const userInfo = await userResponse.json();
 
     // Create or update user in database
     const users = await getCollection('users');
     const user = {
       id: userInfo.sub,
       email: userInfo.email,
-      name: userInfo.name || userInfo.preferred_username,
-      picture: userInfo.picture,
+      name: userInfo.name,
+      username: userInfo.preferred_username,
       email_verified: userInfo.email_verified,
     };
 
@@ -74,25 +75,16 @@ export default async function handler(req, res) {
       { upsert: true }
     );
 
-    // Generate JWT token
-    const jwtToken = jwtUtils.generateToken({
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-      },
-    });
-
     // Create session
-    await sessionUtils.createSession(user.id, jwtToken);
+    const sessionResult = simpleAuth.createSession(userInfo);
 
-    // Set secure HTTP-only cookie
+    // Set session cookie
     res.setHeader('Set-Cookie', [
-      `authToken=${jwtToken}; HttpOnly; Path=/; Max-Age=${process.env.SESSION_MAX_AGE || 86400}`,
+      `sessionId=${sessionResult.sessionId}; HttpOnly; Path=/; Max-Age=86400`,
     ]);
 
     // Redirect to dashboard
-    res.redirect('/dashboard');
+    res.redirect('/dashboard?auth=success');
   } catch (error) {
     console.error('Callback error:', error);
     res.redirect('/login?error=auth_failed');

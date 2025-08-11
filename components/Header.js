@@ -9,13 +9,13 @@ export default function Header() {
 
   const handleLogout = async () => {
     try {
-      const response = await fetch('/api/auth/logout', {
+      const response = await fetch('/api/auth/simple-logout', {
         method: 'POST',
       });
       if (response.ok) {
         logout();
         toast.success('Logged out successfully');
-        router.push('/login');
+        router.push('/');
       } else {
         toast.error('Logout failed');
       }
@@ -24,7 +24,11 @@ export default function Header() {
     }
   };
 
-  if (!isAuthenticated) return null;
+  // Don't render header on login page or landing page
+  if (router.pathname === '/login' || router.pathname === '/') return null;
+  
+  // Show header for authenticated users or on protected pages
+  if (!isAuthenticated && !['/dashboard', '/entries', '/profile'].includes(router.pathname)) return null;
 
   return (
     <header className="bg-white dark:bg-gray-800 shadow-sm mb-4">
@@ -35,7 +39,9 @@ export default function Header() {
           <Link href="/profile" className="text-gray-700 dark:text-gray-200 hover:underline">Profile</Link>
         </div>
         <div className="flex items-center space-x-4">
-          <span className="text-sm text-gray-600 dark:text-gray-400">Welcome, {user?.name || user?.email || 'User'}</span>
+          <span className="text-sm text-gray-600 dark:text-gray-400">
+            Welcome, {user?.name || user?.email || user?.username || 'User'}
+          </span>
           <button onClick={handleLogout} className="btn-secondary text-sm">Logout</button>
         </div>
       </div>

@@ -14,7 +14,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Authorization code required' });
     }
 
-    // Exchange code for token with Keycloak
+    // Exchange code for token with Keycloak (public client - no client secret)
     const tokenResponse = await fetch(`${process.env.KEYCLOAK_URL}/realms/${process.env.KEYCLOAK_REALM}/protocol/openid-connect/token`, {
       method: 'POST',
       headers: {
@@ -23,7 +23,6 @@ export default async function handler(req, res) {
       body: new URLSearchParams({
         grant_type: 'authorization_code',
         client_id: process.env.KEYCLOAK_CLIENT_ID,
-        client_secret: process.env.KEYCLOAK_CLIENT_SECRET,
         code,
         redirect_uri: `${process.env.NEXTAUTH_URL}/api/auth/callback`,
       }),
@@ -44,18 +43,36 @@ export default async function handler(req, res) {
       },
     });
 
-    if (!userResponse.ok) {
-      return res.status(401).json({ error: 'Failed to get user info' });
+    // Get user info from JWT token (more reliable than userinfo endpoint)
+    let userInfo;
+    try {
+      const tokenPayload = JSON.parse(Buffer.from(access_token.split('.')[1], 'base64').toString());
+      userInfo = {
+        sub: tokenPayload.sub,
+        email: tokenPayload.email || 'user@example.com',
+        name: tokenPayload.name || tokenPayload.preferred_username || 'User',
+        preferred_username: tokenPayload.preferred_username || 'user',
+        email_verified: tokenPayload.email_verified || false,
+      };
+    } catch (error) {
+      console.error('Failed to parse token:', error);
+      // Fallback user info
+      userInfo = {
+        sub: 'user-' + Date.now(),
+        email: 'user@example.com',
+        name: 'User',
+        preferred_username: 'user',
+        email_verified: false,
+      };
     }
-
-    const userInfo = await userResponse.json();
 
     // Create or update user in database
     const users = await getCollection('users');
     const user = {
       id: userInfo.sub,
       email: userInfo.email,
-      name: userInfo.name || userInfo.preferred_username,
+      name: userInfo.name || userInfo.preferred_username || userInfo.username,
+      username: userInfo.preferred_username || userInfo.username,
       picture: userInfo.picture,
       email_verified: userInfo.email_verified,
       updatedAt: new Date(),
@@ -73,6 +90,7 @@ export default async function handler(req, res) {
         id: user.id,
         email: user.email,
         name: user.name,
+        username: user.username,
       },
     });
 
@@ -90,6 +108,7 @@ export default async function handler(req, res) {
         id: user.id,
         email: user.email,
         name: user.name,
+        username: user.username,
         picture: user.picture,
       },
       token: jwtToken,

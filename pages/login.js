@@ -19,7 +19,7 @@ export default function Login() {
   const handleKeycloakLogin = async () => {
     setIsLoading(true);
     try {
-      // Redirect to Keycloak login with proper callback URL
+      // Redirect to Keycloak login
       const keycloakUrl = process.env.NEXT_PUBLIC_KEYCLOAK_URL || 'http://localhost:8080';
       const realm = process.env.NEXT_PUBLIC_KEYCLOAK_REALM || 'diary-realm';
       const clientId = process.env.NEXT_PUBLIC_KEYCLOAK_CLIENT_ID || 'diary-client';
@@ -28,7 +28,7 @@ export default function Login() {
       window.location.href = `${keycloakUrl}/realms/${realm}/protocol/openid-connect/auth?client_id=${clientId}&response_type=code&scope=openid&redirect_uri=${redirectUri}`;
     } catch (error) {
       console.error('Keycloak login error:', error);
-      toast.error('Keycloak login failed');
+      toast.error('Keycloak login failed. Please try again.');
       setIsLoading(false);
     }
   };
@@ -36,7 +36,7 @@ export default function Login() {
   const handleKeycloakRegister = async () => {
     setIsLoading(true);
     try {
-      // Redirect to Keycloak registration with proper callback URL
+      // Redirect to Keycloak registration
       const keycloakUrl = process.env.NEXT_PUBLIC_KEYCLOAK_URL || 'http://localhost:8080';
       const realm = process.env.NEXT_PUBLIC_KEYCLOAK_REALM || 'diary-realm';
       const clientId = process.env.NEXT_PUBLIC_KEYCLOAK_CLIENT_ID || 'diary-client';
@@ -45,18 +45,9 @@ export default function Login() {
       window.location.href = `${keycloakUrl}/realms/${realm}/protocol/openid-connect/registrations?client_id=${clientId}&response_type=code&scope=openid&redirect_uri=${redirectUri}`;
     } catch (error) {
       console.error('Keycloak registration error:', error);
-      toast.error('Keycloak registration failed');
+      toast.error('Keycloak registration failed. Please try again.');
       setIsLoading(false);
     }
-  };
-
-  const handleForgotPassword = () => {
-    const keycloakUrl = process.env.NEXT_PUBLIC_KEYCLOAK_URL || 'http://localhost:8080';
-    const realm = process.env.NEXT_PUBLIC_KEYCLOAK_REALM || 'diary-realm';
-    const clientId = process.env.NEXT_PUBLIC_KEYCLOAK_CLIENT_ID || 'diary-client';
-    const redirectUri = encodeURIComponent(window.location.origin);
-    
-    window.location.href = `${keycloakUrl}/realms/${realm}/protocol/openid-connect/auth?client_id=${clientId}&response_type=code&scope=openid&redirect_uri=${redirectUri}&kc_action=UPDATE_PASSWORD`;
   };
 
   return (
@@ -66,7 +57,7 @@ export default function Login() {
         <meta name="description" content="Login to your personal diary" />
       </Head>
 
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8">
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-white to-purple-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 py-12 px-4 sm:px-6 lg:px-8">
         <div className="max-w-md w-full space-y-8">
           <div>
             <div className="mx-auto h-12 w-12 flex items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900">
@@ -111,17 +102,7 @@ export default function Login() {
                 {isLoading ? 'Redirecting...' : 'Register with Keycloak'}
               </button>
             </div>
-            <div className="text-center space-y-2">
-              <button
-                onClick={handleForgotPassword}
-                className="text-sm text-blue-600 hover:text-blue-500 block"
-              >
-                Forgot Password?
-              </button>
-              <Link href="/logout" className="text-sm text-red-600 hover:text-red-500 block">
-                Clear Session / Logout
-              </Link>
-            </div>
+
             <div className="text-center">
               <Link href="/" className="text-sm text-blue-600 hover:text-blue-500">
                 ← Back to Home
